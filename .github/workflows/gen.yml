@@ -1,0 +1,87 @@
+name: Render generic
+on:
+  workflow_dispatch:
+    inputs:
+      name:
+        description: project name (parts are *-NAME.part-*)
+        required: true
+      total:
+        description: total seconds
+        required: true
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+      last: ${{ steps.m.outputs.last }}
+    steps:
+      - id: m
+        run: |
+          python3 - <<'PY' >> $GITHUB_OUTPUT
+          import math,json
+          n=math.ceil(float("${{ inputs.total }}")/10)
+          print("matrix="+json.dumps({"n":list(range(n))}))
+          print("last="+str(n-1))
+          PY
+  chunk:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Extract project
+        run: |
+          NAME=${{ inputs.name }}
+          for f in $(ls *$NAME.part-* | awk -F'part-' '{print $2" "$0}' | sort | cut -d' ' -f2); do cat $f; done > p.tar.gz
+          tar xzf p.tar.gz
+          ls
+      - name: Render chunk
+        run: |
+          D=$(ls -d proj pkg 2>/dev/null | head -1)
+          cd $D
+          N=${{ matrix.n }}
+          S=$((N*10))
+          E=$(( (N+1)*10 ))
+          if [ $N -eq ${{ needs.plan.outputs.last }} ]; then E=${{ inputs.total }}; fi
+          mkdir -p out
+          npx --yes hyperframes@0.9.106 render --start $S --end $E --fps 24 -o out/c$(printf %02d $N).mp4
+          ls -lh out
+      - name: Collect
+        run: |
+          D=$(ls -d proj pkg 2>/dev/null | head -1)
+          mkdir -p outc && cp $D/out/*.mp4 outc/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ inputs.name }}-${{ matrix.n }}
+          path: outc/*.mp4
+  concat:
+    needs: chunk
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-${{ inputs.name }}-*
+          merge-multiple: true
+          path: chunks
+      - name: Concat
+        run: |
+          mkdir -p out
+          for f in $(ls chunks/c*.mp4 | sort); do echo "file '$PWD/$f'"; done > list.txt
+          ffmpeg -f concat -safe 0 -i list.txt -c:v copy -c:a aac -b:a 160k out/${{ inputs.name }}.mp4
+          VB=$(python3 -c "print(int(12.5*8000/float('${{ inputs.total }}')-64))")
+          ffmpeg -i out/${{ inputs.name }}.mp4 -vf scale=720:-2 -c:v libx264 -b:v ${VB}k -maxrate ${VB}k -bufsize $((VB*2))k -preset veryfast -c:a aac -b:a 64k out/${{ inputs.name }}_preview.mp4
+          ls -lh out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: final-${{ inputs.name }}
+          path: out/*.mp4
