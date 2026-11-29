@@ -1,0 +1,40 @@
+name: Finish Nasser
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        default: "46292332810"
+jobs:
+  finish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          merge-multiple: true
+          path: chunks
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Build full and 720p
+        run: |
+          mkdir -p out
+          for f in $(ls chunks/c*.mp4 | sort); do echo "file '$PWD/$f'"; done > list.txt
+          for f in chunks/c*.mp4; do echo $f $(ffprobe -v error -show_entries format=duration -of csv=p=0 $f); done | tee out/chunk_durations.txt
+          ffmpeg -y -f concat -safe 0 -i list.txt -c:v libx264 -crf 16 -preset veryfast -pix_fmt yuv420p -c:a aac -b:a 192k -movflags +faststart out/nasser_full.mp4
+          ffmpeg -y -i out/nasser_full.mp4 -vf scale=720:1280 -c:v libx264 -preset slow -b:v 320k -maxrate 450k -bufsize 900k -pix_fmt yuv420p -c:a aac -b:a 56k -ac 1 -movflags +faststart out/nasser_720p.mp4
+          for f in out/nasser_full.mp4 out/nasser_720p.mp4; do ffprobe -v error -show_entries stream=codec_type,width,height,duration -show_entries format=duration,size -of default=nw=1 $f; done | tee out/info.txt
+          ls -l out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nasser-720p
+          path: out/nasser_720p.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nasser-full
+          path: out/nasser_full.mp4
