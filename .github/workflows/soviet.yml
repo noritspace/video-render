@@ -1,0 +1,58 @@
+name: Render Soviet
+on:
+  workflow_dispatch:
+jobs:
+  chunk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Extract project
+        run: |
+          ls
+          tar xzf $(ls *soviet_project.tar.gz | head -1)
+      - name: Render chunk
+        working-directory: proj
+        run: |
+          N=${{ matrix.n }}
+          S=$((N*10))
+          E=$(( (N+1)*10 ))
+          if [ $N -eq 18 ]; then E=189.76; fi
+          mkdir -p out
+          npx --yes hyperframes@0.9.106 render --start $S --end $E --fps 24 -o out/c$(printf %02d $N).mp4
+          ls -lh out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: chunk-${{ matrix.n }}
+          path: proj/out/*.mp4
+  concat:
+    needs: chunk
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: chunk-*
+          merge-multiple: true
+          path: chunks
+      - name: Concat
+        run: |
+          mkdir -p out
+          for f in $(ls chunks/c*.mp4 | sort); do echo "file '$PWD/$f'"; done > list.txt
+          ffmpeg -f concat -safe 0 -i list.txt -c:v copy -c:a aac -b:a 160k out/soviet.mp4
+          ffmpeg -i out/soviet.mp4 -vf scale=720:-2 -c:v libx264 -crf 30 -maxrate 450k -bufsize 900k -preset veryfast -c:a aac -b:a 64k out/soviet_preview.mp4
+          ls -lh out
+      - uses: actions/upload-artifact@v4
+        with:
+          name: soviet
+          path: out/*.mp4
