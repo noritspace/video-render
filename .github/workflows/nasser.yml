@@ -17,7 +17,7 @@ jobs:
       - name: Install ffmpeg
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Extract project
-        run: tar xzf nasser_project*.gz
+        run: tar xzf nasser.tar.gz
       - name: Render chunk
         working-directory: pkg
         run: |
