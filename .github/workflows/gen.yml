@@ -47,6 +47,7 @@ jobs:
         run: |
           D=$(ls -d proj pkg 2>/dev/null | head -1)
           python3 tools/patch_fit.py $D || echo "patch skipped"
+          python3 tools/patch_caps.py $D || echo "caption patch skipped"
       - name: Render chunk
         run: |
           D=$(ls -d proj pkg 2>/dev/null | head -1)
