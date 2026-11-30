@@ -19,7 +19,7 @@ jobs:
         run: |
           python3 - <<'PY' >> $GITHUB_OUTPUT
           import math,json
-          n=math.ceil(float("${{ inputs.total }}")/10)
+          n=max(1,math.ceil((float("${{ inputs.total }}")-0.5)/10))
           print("matrix="+json.dumps({"n":list(range(n))}))
           print("last="+str(n-1))
           PY
