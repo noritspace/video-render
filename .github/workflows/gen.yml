@@ -43,6 +43,10 @@ jobs:
           for f in $(ls *$NAME.part-* | awk -F'part-' '{print $2" "$0}' | sort | cut -d' ' -f2); do cat $f; done > p.tar.gz
           tar xzf p.tar.gz
           ls
+      - name: Fit stat headlines
+        run: |
+          D=$(ls -d proj pkg 2>/dev/null | head -1)
+          python3 tools/patch_fit.py $D || echo "patch skipped"
       - name: Render chunk
         run: |
           D=$(ls -d proj pkg 2>/dev/null | head -1)
